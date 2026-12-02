@@ -74,7 +74,6 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.local_pharmacy, size: 56, color: colors.primary),
                     const SizedBox(height: 16),
                     Text(
                       _isRegistering ? 'Create your account' : 'Welcome back',
