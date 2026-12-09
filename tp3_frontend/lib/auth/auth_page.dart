@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'auth_api.dart';
@@ -74,7 +74,6 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.local_pharmacy, size: 56, color: colors.primary),
                     const SizedBox(height: 16),
                     Text(
                       _isRegistering ? 'Create your account' : 'Welcome back',
