@@ -108,7 +108,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             latitude: _selectedAddress?.latitude,
             longitude: _selectedAddress?.longitude,
           );
-      ref.read(sessionProvider.notifier).updateUser(updatedUser);
+      await ref.read(sessionProvider.notifier).updateUser(updatedUser);
 
       final imageBytes = _selectedImageBytes;
       final imageName = _selectedImageName;
@@ -120,7 +120,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               filename: imageName,
               bytes: imageBytes,
             );
-        ref.read(sessionProvider.notifier).updateUser(updatedUser);
+        await ref.read(sessionProvider.notifier).updateUser(updatedUser);
       }
 
       if (!mounted) return;

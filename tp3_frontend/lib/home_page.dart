@@ -147,6 +147,17 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
   }
 
+  Future<void> _signOut() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(sessionProvider.notifier).logout();
+    } on ApiException catch (error) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -202,7 +213,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           ),
           IconButton(
             tooltip: strings.text('signOut'),
-            onPressed: () => ref.read(sessionProvider.notifier).logout(),
+            onPressed: _signOut,
             icon: const Icon(Icons.logout),
           ),
         ],

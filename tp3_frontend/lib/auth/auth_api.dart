@@ -5,14 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import 'network_error_stub.dart'
+    if (dart.library.io) 'network_error_io.dart'
+    as network_errors;
+
 const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
 String get defaultApiBaseUrl {
   if (_apiBaseUrl.isNotEmpty) return _apiBaseUrl;
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    return 'http://10.0.2.2:3000/api';
+    return 'https://10.0.2.2:3000/api';
   }
-  return 'http://localhost:3000/api';
+  return 'https://localhost:3000/api';
 }
 
 final authApiProvider = Provider<AuthApi>((ref) {
@@ -77,7 +81,7 @@ String apiErrorMessage(http.Response response, {required String fallback}) {
 
 class AuthApi {
   AuthApi({required this.baseUrl, http.Client? client})
-    : _client = client ?? http.Client();
+    : _client = createApiHttpClient(client);
 
   final String baseUrl;
   final http.Client _client;
@@ -99,6 +103,46 @@ class AuthApi {
     required String password,
   }) {
     return _authenticate('login', {'email': email, 'password': password});
+  }
+
+  Future<AuthenticatedUser> currentUser({required String token}) async {
+    try {
+      final response = await _client.get(
+        Uri.parse('$baseUrl/auth/me'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      return _parseUserResponse(
+        response,
+        token: token,
+        fallback: 'Could not load the current user',
+      );
+    } on ApiException {
+      rethrow;
+    } on http.ClientException {
+      throw const ApiException(
+        'Could not connect to the server. Check your connection and try again.',
+      );
+    }
+  }
+
+  Future<void> logout({required String token}) async {
+    try {
+      final response = await _client.post(
+        Uri.parse('$baseUrl/auth/logout'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ApiException(
+          apiErrorMessage(response, fallback: 'Could not revoke the session'),
+        );
+      }
+    } on ApiException {
+      rethrow;
+    } on http.ClientException {
+      throw const ApiException(
+        'Could not connect to the server to revoke your session.',
+      );
+    }
   }
 
   Future<AuthenticatedUser> updateProfile({
@@ -248,5 +292,35 @@ class AuthApi {
       throw const ApiException('The server returned an invalid response.');
     }
     return AuthenticatedUser.fromJson(user, resolvedToken);
+  }
+}
+
+http.Client createApiHttpClient([http.Client? client]) {
+  return _TlsAwareHttpClient(client ?? http.Client());
+}
+
+class _TlsAwareHttpClient extends http.BaseClient {
+  _TlsAwareHttpClient(this._inner);
+
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    try {
+      return await _inner.send(request);
+    } catch (error) {
+      if (network_errors.isTlsFailure(error)) {
+        throw const ApiException(
+          'The server certificate could not be verified. Rebuild the Android '
+          'debug app after generating the current local certificate.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  void close() {
+    _inner.close();
   }
 }

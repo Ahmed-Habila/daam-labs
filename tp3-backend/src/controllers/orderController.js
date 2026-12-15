@@ -24,7 +24,7 @@ function createOrderController({ Order, Product }) {
           const product = await Product.findOneAndUpdate(
             {
               _id: item.productId,
-              stock: { $gte: item.quantity },
+              stock: mongoose.trusted({ $gte: item.quantity }),
             },
             { $inc: { stock: -item.quantity } },
             { new: true },

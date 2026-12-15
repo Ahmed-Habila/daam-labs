@@ -8,6 +8,7 @@ const { createAuthMiddleware } = require('../middleware/authMiddleware');
 
 function createAuthRouter({
   User,
+  Session,
   jwtSecret,
   profileImageDirectory = path.resolve(__dirname, '../../uploads/profile-pictures'),
 }) {
@@ -36,12 +37,13 @@ function createAuthRouter({
     },
   });
   const router = express.Router();
-  const authController = createAuthController({ User, jwtSecret });
-  const authenticate = createAuthMiddleware({ User, jwtSecret });
+  const authController = createAuthController({ User, Session, jwtSecret });
+  const authenticate = createAuthMiddleware({ User, Session, jwtSecret });
 
   router.post('/register', authController.register);
   router.post('/login', authController.login);
   router.get('/me', authenticate, authController.me);
+  router.post('/logout', authenticate, authController.logout);
   router.patch('/profile', authenticate, authController.updateProfile);
   router.put(
     '/profile/photo',

@@ -1,9 +1,10 @@
 const bcrypt = require('bcryptjs');
 const fs = require('node:fs/promises');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const path = require('node:path');
 
-function createAuthController({ User, jwtSecret }) {
+function createAuthController({ User, Session, jwtSecret }) {
   return {
     register: asyncHandler(async (req, res) => {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -35,9 +36,10 @@ function createAuthController({ User, jwtSecret }) {
           passwordHash,
           role: 'client',
         });
+        const session = await createSession(Session, user);
         return res.status(201).json({
           user: toPublicUser(user),
-          token: createToken(user, jwtSecret),
+          token: createToken(user, jwtSecret, session),
         });
       } catch (error) {
         if (error.code === 11000) {
@@ -65,15 +67,24 @@ function createAuthController({ User, jwtSecret }) {
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
 
+      const session = await createSession(Session, user);
       return res.json({
         user: toPublicUser(user),
-        token: createToken(user, jwtSecret),
+        token: createToken(user, jwtSecret, session),
       });
     }),
 
     me: (req, res) => {
       return res.json({ user: toPublicUser(req.authUser) });
     },
+
+    logout: asyncHandler(async (req, res) => {
+      await Session.deleteOne({
+        _id: req.authSession._id,
+        user: req.authUser._id,
+      });
+      return res.status(204).end();
+    }),
 
     updateProfile: asyncHandler(async (req, res) => {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
@@ -129,6 +140,12 @@ function createAuthController({ User, jwtSecret }) {
       }
 
       await user.save();
+      if (passwordHash) {
+        await Session.deleteMany({
+          user: user._id,
+          _id: mongoose.trusted({ $ne: req.authSession._id }),
+        });
+      }
       return res.json({ user: toPublicUser(user) });
     }),
 
@@ -207,8 +224,13 @@ function isSupportedImage(bytes, mimetype) {
   return false;
 }
 
-function createToken(user, jwtSecret) {
-  return jwt.sign({ role: user.role }, jwtSecret, {
+async function createSession(Session, user) {
+  const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
+  return Session.create({ user: user._id, expiresAt });
+}
+
+function createToken(user, jwtSecret, session) {
+  return jwt.sign({ role: user.role, sid: session._id.toString() }, jwtSecret, {
     subject: user._id.toString(),
     expiresIn: '8h',
   });

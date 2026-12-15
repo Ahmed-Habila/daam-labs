@@ -10,6 +10,7 @@ const objectId = (number) => String(number).padStart(24, '0');
 
 function createTestApi() {
   const users = [];
+  const sessions = [];
   const products = [
     {
       _id: objectId(1),
@@ -91,11 +92,37 @@ function createTestApi() {
       };
     },
   };
+  const Session = {
+    async create(values) {
+      const session = {
+        ...values,
+        _id: String(sessions.length + 100).padStart(24, '0'),
+      };
+      sessions.push(session);
+      return session;
+    },
+    async findOne({ _id, user, expiresAt }) {
+      return sessions.find(
+        (session) =>
+          session._id === _id &&
+          session.user === user &&
+          session.expiresAt > expiresAt.$gt,
+      ) || null;
+    },
+    async deleteOne({ _id, user }) {
+      const index = sessions.findIndex(
+        (session) => session._id === _id && session.user === user,
+      );
+      if (index >= 0) sessions.splice(index, 1);
+    },
+    async deleteMany() {},
+  };
   const app = createApp({
     jwtSecret: JWT_SECRET,
     userModel: User,
     productModel: Product,
     orderModel: Order,
+    sessionModel: Session,
   });
 
   return {

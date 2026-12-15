@@ -9,6 +9,7 @@ const objectId = (number) => String(number).padStart(24, '0');
 
 function createTestApi() {
   const users = [];
+  const sessions = [];
   const products = [];
   const User = {
     async create(values) {
@@ -26,12 +27,19 @@ function createTestApi() {
   };
   const Product = {
     find() {
-      return {
-        sort: async () =>
-          [...products].sort((first, second) =>
-            first.name.localeCompare(second.name),
-          ),
+      const query = {
+        sort() {
+          return query;
+        },
+        limit(maximum) {
+          return Promise.resolve(
+            [...products]
+              .sort((first, second) => first.name.localeCompare(second.name))
+              .slice(0, maximum),
+          );
+        },
       };
+      return query;
     },
     async create(values) {
       const product = { ...values, _id: objectId(products.length + 1) };
@@ -50,8 +58,38 @@ function createTestApi() {
       return products.splice(index, 1)[0];
     },
   };
+  const Session = {
+    async create(values) {
+      const session = {
+        ...values,
+        _id: String(sessions.length + 100).padStart(24, '0'),
+      };
+      sessions.push(session);
+      return session;
+    },
+    async findOne({ _id, user, expiresAt }) {
+      return sessions.find(
+        (session) =>
+          session._id === _id &&
+          session.user === user &&
+          session.expiresAt > expiresAt.$gt,
+      ) || null;
+    },
+    async deleteOne({ _id, user }) {
+      const index = sessions.findIndex(
+        (session) => session._id === _id && session.user === user,
+      );
+      if (index >= 0) sessions.splice(index, 1);
+    },
+    async deleteMany() {},
+  };
   return {
-    app: createApp({ jwtSecret: JWT_SECRET, userModel: User, productModel: Product }),
+    app: createApp({
+      jwtSecret: JWT_SECRET,
+      userModel: User,
+      productModel: Product,
+      sessionModel: Session,
+    }),
     Product,
     async createToken(role) {
       const email = `${role}@example.com`;
@@ -90,6 +128,23 @@ test('lists product details for browsing clients', async () => {
       stock: 25,
     },
   ]);
+});
+
+test('limits product listings to 100 results', async () => {
+  const api = createTestApi();
+  for (let index = 0; index < 105; index += 1) {
+    await api.Product.create({
+      name: `Medicine ${String(index).padStart(3, '0')}`,
+      description: '',
+      price: 1,
+      stock: 1,
+    });
+  }
+
+  const response = await request(api.app).get('/api/products');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.products.length, 100);
 });
 
 test('restricts product changes to pharmacists and supports CRUD', async () => {

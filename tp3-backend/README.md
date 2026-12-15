@@ -22,6 +22,33 @@ by `MONGODB_URI` (defaults to `mongodb://127.0.0.1:27017/pharmacy`). Mongoose
 models for `User`, `Product`, and `Order` are in `src/models/`. `PORT` and
 `MONGODB_URI` can be overridden in `.env`.
 
+## Local HTTPS
+
+The server requires TLS certificates by default. On Windows, find the computer's
+Wi-Fi IPv4 address with `ipconfig`, then generate a local CA and a server
+certificate containing that IP in its subject alternative names:
+
+```powershell
+.\scripts\create-local-cert.ps1 -LanIp 192.168.1.25
+```
+
+Replace the example address with the computer's actual IPv4 address. The
+generated files are ignored by Git. The script also copies the public CA
+certificate into the Flutter debug assets so Dart's HTTPS client can trust the
+local backend certificate. The certificate covers the emulator's `10.0.2.2`
+host alias. Installing `rootCA.crt` on Android is optional for the Flutter app,
+but can help when testing the HTTPS endpoint in a browser. Do not copy or commit
+either `.key` file. If the Wi-Fi IP changes, regenerate the certificates and
+rebuild the Flutter app.
+If OpenSSL cannot find `openssl.cnf`, set PowerShell's `OPENSSL_CONF` variable
+to the configuration file belonging to the OpenSSL installation, then rerun
+the script.
+
+The provided `.env.example` includes the certificate paths. Add those paths to
+your existing `.env` if needed. `npm start` serves HTTPS on port `3000`; HTTP
+is available only when explicitly enabled with `ALLOW_INSECURE_HTTP=true` for
+temporary, non-production development.
+
 If upgrading a database created before order status was removed, run
 `npm run migrate:remove-order-status` once to unset the old `status` field from
 all existing orders.
@@ -35,6 +62,7 @@ all existing orders.
   same profile and token shape.
 - `GET /api/auth/me` — requires `Authorization: Bearer <token>` and returns the
   current user.
+- `POST /api/auth/logout` — revokes the authenticated server-side session.
 - `PATCH /api/auth/profile` — updates the authenticated user's name, address,
   coordinates, and optionally their password.
 - `PUT /api/auth/profile/photo` — accepts a multipart `photo` file (JPEG, PNG,
@@ -42,7 +70,7 @@ all existing orders.
   Uploaded files are served from `/uploads/profile-pictures/` and stored in
   `uploads/profile-pictures/`; keep this directory on persistent storage when
   deploying the backend.
-- `GET /api/products` — returns the product list for browsing.
+- `GET /api/products` — returns up to 100 products for browsing.
 - `POST /api/products` — creates a product; pharmacist token required.
 - `PUT /api/products/:id` — updates a product; pharmacist token required.
 - `DELETE /api/products/:id` — deletes a product; pharmacist token required.
@@ -53,8 +81,13 @@ all existing orders.
   total.
 - `GET /api/health` — checks API availability.
 
-Passwords are hashed before storage. Public registration always assigns the
-`client` role. To provision a pharmacist, set `PHARMACIST_NAME`,
+Passwords are hashed with bcrypt before storage. Each login creates a
+server-side session and an 8-hour signed token; expired sessions are removed
+automatically, and logout revokes the current session. Tokens are held in
+Flutter secure storage on the device. Mongoose uses fixed, validated query
+filters with filter sanitization enabled rather than accepting raw MongoDB
+query objects from requests. Public registration always assigns the `client`
+role. To provision a pharmacist, set `PHARMACIST_NAME`,
 `PHARMACIST_EMAIL`, and `PHARMACIST_PASSWORD` in the environment, then run
 `npm run create:pharmacist`. Pharmacist accounts can then use the regular login
 endpoint.
@@ -62,9 +95,12 @@ endpoint.
 Controllers, routes, and middleware are kept in `src/controllers/`,
 `src/routes/`, and `src/middleware/`. Run the API tests with `npm test`.
 
-## to connect with phone use
+## Run on a phone
 
-```sh
+Follow the local HTTPS steps above, install the generated CA certificate on the
+phone, and replace the example address with the computer's Wi-Fi IPv4 address:
+
+```powershell
 flutter devices
-flutter run --dart-define=API_BASE_URL=http://192.168.1.*:3000/api
+flutter run --dart-define=API_BASE_URL=https://192.168.1.4:3000/api
 ```

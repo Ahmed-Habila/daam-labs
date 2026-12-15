@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 
-function createAuthMiddleware({ User, jwtSecret }) {
+function createAuthMiddleware({ User, Session, jwtSecret }) {
   return asyncHandler(async (req, res, next) => {
     const [scheme, token] = (req.get('authorization') || '').split(' ');
     if (scheme !== 'Bearer' || !token) {
@@ -23,14 +23,33 @@ function createAuthMiddleware({ User, jwtSecret }) {
         .json({ error: 'Authentication token is invalid or expired.' });
     }
 
-    const user = await User.findById(payload.sub);
+    if (typeof payload.sid !== 'string' || !mongoose.isValidObjectId(payload.sid)) {
+      return res
+        .status(401)
+        .json({ error: 'Authentication token is invalid or expired.' });
+    }
+
+    const [user, session] = await Promise.all([
+      User.findById(payload.sub),
+      Session.findOne({
+        _id: payload.sid,
+        user: payload.sub,
+        expiresAt: mongoose.trusted({ $gt: new Date() }),
+      }),
+    ]);
     if (!user) {
       return res
         .status(401)
         .json({ error: 'The account for this token was not found.' });
     }
+    if (!session) {
+      return res
+        .status(401)
+        .json({ error: 'Authentication token is invalid or expired.' });
+    }
 
     req.authUser = user;
+    req.authSession = session;
     return next();
   });
 }

@@ -142,6 +142,17 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
       ..showSnackBar(SnackBar(content: Text(displayedMessage)));
   }
 
+  Future<void> _signOut() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(sessionProvider.notifier).logout();
+    } on ApiException catch (error) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context);
@@ -183,7 +194,7 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
           ),
           IconButton(
             tooltip: strings.text('signOut'),
-            onPressed: () => ref.read(sessionProvider.notifier).logout(),
+            onPressed: _signOut,
             icon: const Icon(Icons.logout),
           ),
         ],

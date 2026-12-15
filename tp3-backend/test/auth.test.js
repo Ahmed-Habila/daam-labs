@@ -13,6 +13,7 @@ function createTestApi({
   profileImageDirectory = path.join(os.tmpdir(), 'daam-profile-test-images'),
 } = {}) {
   const users = [];
+  const sessions = [];
   const User = {
     async create(values) {
       if (users.some((user) => user.email === values.email)) {
@@ -41,8 +42,40 @@ function createTestApi({
       return users.find((candidate) => candidate._id === id) || null;
     },
   };
+  const Session = {
+    async create(values) {
+      const session = {
+        ...values,
+        _id: String(sessions.length + 100).padStart(24, '0'),
+      };
+      sessions.push(session);
+      return session;
+    },
+    async findOne({ _id, user, expiresAt }) {
+      return sessions.find(
+        (session) =>
+          session._id === _id &&
+          session.user === user &&
+          session.expiresAt > expiresAt.$gt,
+      ) || null;
+    },
+    async deleteOne({ _id, user }) {
+      const index = sessions.findIndex(
+        (session) => session._id === _id && session.user === user,
+      );
+      if (index >= 0) sessions.splice(index, 1);
+    },
+    async deleteMany({ user, _id }) {
+      for (let index = sessions.length - 1; index >= 0; index -= 1) {
+        if (sessions[index].user === user && sessions[index]._id !== _id.$ne) {
+          sessions.splice(index, 1);
+        }
+      }
+    },
+  };
   const app = createApp({
     userModel: User,
+    sessionModel: Session,
     jwtSecret: JWT_SECRET,
     profileImageDirectory,
   });
@@ -142,6 +175,10 @@ test('updates the authenticated profile and supports password changes', async ()
     password: 'secure-pass-123',
   });
   const token = registration.body.token;
+  const secondLogin = await request(api.app).post('/api/auth/login').send({
+    email: 'taylor@example.com',
+    password: 'secure-pass-123',
+  });
 
   const update = await request(api.app)
     .patch('/api/auth/profile')
@@ -169,6 +206,10 @@ test('updates the authenticated profile and supports password changes', async ()
     .get('/api/auth/me')
     .set('Authorization', `Bearer ${token}`);
   assert.deepEqual(profile.body.user, update.body.user);
+  const revokedProfile = await request(api.app)
+    .get('/api/auth/me')
+    .set('Authorization', `Bearer ${secondLogin.body.token}`);
+  assert.equal(revokedProfile.status, 401);
 
   const login = await request(api.app).post('/api/auth/login').send({
     email: 'taylor@example.com',
@@ -176,6 +217,26 @@ test('updates the authenticated profile and supports password changes', async ()
   });
   assert.equal(login.status, 200);
   assert.equal(login.body.user.name, 'Taylor Updated');
+});
+
+test('logout revokes the active server-side session', async () => {
+  const api = createTestApi();
+  const registration = await request(api.app).post('/api/auth/register').send({
+    name: 'Taylor Client',
+    email: 'taylor@example.com',
+    password: 'secure-pass-123',
+  });
+  const token = registration.body.token;
+
+  const logout = await request(api.app)
+    .post('/api/auth/logout')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(logout.status, 204);
+
+  const profile = await request(api.app)
+    .get('/api/auth/me')
+    .set('Authorization', `Bearer ${token}`);
+  assert.equal(profile.status, 401);
 });
 
 test('validates profile fields and map coordinates', async () => {

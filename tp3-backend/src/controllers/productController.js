@@ -1,9 +1,13 @@
 const mongoose = require('mongoose');
 
+const MAX_PRODUCT_RESULTS = 100;
+
 function createProductController({ Product }) {
   return {
     list: asyncHandler(async (_req, res) => {
-      const products = await Product.find().sort({ name: 1 });
+      const products = await Product.find()
+        .sort({ name: 1 })
+        .limit(MAX_PRODUCT_RESULTS);
       return res.json({ products: products.map(toPublicProduct) });
     }),
 

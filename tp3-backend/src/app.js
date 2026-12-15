@@ -1,18 +1,23 @@
 const cors = require('cors');
 const express = require('express');
+const mongoose = require('mongoose');
 const path = require('node:path');
 const Order = require('./models/Order');
 const Product = require('./models/Product');
+const Session = require('./models/Session');
 const User = require('./models/User');
 const { createAuthRouter } = require('./routes/authRoutes');
 const { createOrderRouter } = require('./routes/orderRoutes');
 const { createProductRouter } = require('./routes/productRoutes');
+
+mongoose.set('sanitizeFilter', true);
 
 function createApp({
   jwtSecret,
   userModel = User,
   productModel = Product,
   orderModel = Order,
+  sessionModel = Session,
   profileImageDirectory = path.resolve(__dirname, '../uploads/profile-pictures'),
 }) {
   if (!jwtSecret) throw new Error('JWT_SECRET is required.');
@@ -27,11 +32,21 @@ function createApp({
   });
   app.use(
     '/api/auth',
-    createAuthRouter({ User: userModel, jwtSecret, profileImageDirectory }),
+    createAuthRouter({
+      User: userModel,
+      Session: sessionModel,
+      jwtSecret,
+      profileImageDirectory,
+    }),
   );
   app.use(
     '/api/products',
-    createProductRouter({ Product: productModel, User: userModel, jwtSecret }),
+    createProductRouter({
+      Product: productModel,
+      User: userModel,
+      Session: sessionModel,
+      jwtSecret,
+    }),
   );
   app.use(
     '/api/orders',
@@ -39,6 +54,7 @@ function createApp({
       Order: orderModel,
       Product: productModel,
       User: userModel,
+      Session: sessionModel,
       jwtSecret,
     }),
   );

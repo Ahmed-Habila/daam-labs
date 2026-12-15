@@ -2,7 +2,8 @@
 
 Flutter client for the Express API in `../tp3-backend`. It provides client
 registration and login, and keeps the authenticated user's ID, name, role, and
-JWT in the Riverpod `sessionProvider` for the lifetime of the app process.
+JWT in the Riverpod `sessionProvider`, persisting the active session in secure
+device storage.
 Pharmacists can browse, add, edit, and delete products from the product
 management dashboard. Clients can browse and search medicines, then open a
 product to view its description, price, and available quantity. The client
@@ -26,10 +27,29 @@ flutter pub get
 flutter run
 ```
 
-By default, Android emulators connect to `http://10.0.2.2:3000/api`; web,
-desktop, and iOS use `http://localhost:3000/api`. Override this with
-`--dart-define=API_BASE_URL=http://<host>:3000/api` when using a physical device
-or a different backend host.
+By default, Android emulators connect to `https://10.0.2.2:3000/api`; web,
+desktop, and iOS use `https://localhost:3000/api`. Override this with
+`--dart-define=API_BASE_URL=https://<host>:3000/api` when using a physical
+device or a different backend host.
+For an Android debug build, generate the backend certificate before launching
+Flutter; the script copies its CA into an ignored local asset that the Dart
+HTTPS client trusts. Rebuild the app after generating or changing certificates.
+Desktop and browser clients require the CA in their operating system/browser
+trust store.
+
+## Connect an Android phone
+
+Generate the backend's local certificate, connect the phone and computer to the
+same Wi-Fi, then run:
+
+```powershell
+flutter devices
+flutter run --dart-define=API_BASE_URL=https://192.168.1.25:3000/api
+```
+
+Replace `192.168.1.25` with the computer's Wi-Fi IPv4 address. The Android
+debug build trusts user-installed CA certificates; release builds do not trust
+local development certificates.
 
 Public registration creates client accounts. Pharmacist accounts must be
 provisioned by the application operator; the login response returns the role

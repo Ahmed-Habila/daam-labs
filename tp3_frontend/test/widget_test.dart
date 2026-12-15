@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tp3_frontend/auth/auth_api.dart';
 import 'package:tp3_frontend/auth/session_provider.dart';
+import 'package:tp3_frontend/auth/session_storage.dart';
 import 'package:tp3_frontend/cart/cart_provider.dart';
 import 'package:tp3_frontend/cart/order_api.dart';
 import 'package:tp3_frontend/cart/order_history_page.dart';
@@ -18,6 +19,8 @@ import 'package:tp3_frontend/settings/product_search_storage.dart';
 
 class FakeAuthApi extends AuthApi {
   FakeAuthApi() : super(baseUrl: 'http://localhost');
+
+  var logoutCalls = 0;
 
   @override
   Future<AuthenticatedUser> login({
@@ -64,6 +67,11 @@ class FakeAuthApi extends AuthApi {
       latitude: latitude,
       longitude: longitude,
     );
+  }
+
+  @override
+  Future<void> logout({required String token}) async {
+    logoutCalls++;
   }
 }
 
@@ -194,12 +202,30 @@ class FakeProductSearchStorage implements ProductSearchStorage {
   }
 }
 
+class FakeAuthSessionStorage implements AuthSessionStorage {
+  AuthenticatedUser? storedUser;
+
+  @override
+  Future<void> save(AuthenticatedUser user) async {
+    storedUser = user;
+  }
+
+  @override
+  Future<AuthenticatedUser?> restore() async => storedUser;
+
+  @override
+  Future<void> clear() async {
+    storedUser = null;
+  }
+}
+
 Future<SharedPreferences> pumpPharmacyApp(
   WidgetTester tester, {
   AuthApi? authApi,
   ProductApi? productApi,
   OrderApi? orderApi,
   FakeProductSearchStorage? searchStorage,
+  FakeAuthSessionStorage? sessionStorage,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final preferences = await SharedPreferences.getInstance();
@@ -213,6 +239,10 @@ Future<SharedPreferences> pumpPharmacyApp(
         productSearchStorageProvider.overrideWithValue(
           searchStorage ?? FakeProductSearchStorage(),
         ),
+        authSessionStorageProvider.overrideWithValue(
+          sessionStorage ?? FakeAuthSessionStorage(),
+        ),
+        initialAuthenticatedUserProvider.overrideWithValue(null),
       ],
       child: const PharmacyApp(),
     ),
@@ -234,7 +264,13 @@ void main() {
   testWidgets('stores authenticated user in Riverpod and shows home', (
     tester,
   ) async {
-    await pumpPharmacyApp(tester);
+    final sessionStorage = FakeAuthSessionStorage();
+    final authApi = FakeAuthApi();
+    await pumpPharmacyApp(
+      tester,
+      authApi: authApi,
+      sessionStorage: sessionStorage,
+    );
 
     await tester.enterText(
       find.byKey(const Key('emailField')),
@@ -254,10 +290,13 @@ void main() {
       tester.element(find.byType(PharmacyApp)),
     );
     expect(container.read(sessionProvider)?.token, 'test-token');
+    expect(sessionStorage.storedUser?.token, 'test-token');
 
     await tester.tap(find.byTooltip('Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
+    expect(authApi.logoutCalls, 1);
+    expect(sessionStorage.storedUser, isNull);
   });
 
   testWidgets('registers a client and opens the authenticated screen', (

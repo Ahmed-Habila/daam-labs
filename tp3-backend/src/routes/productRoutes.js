@@ -3,10 +3,10 @@ const { createProductController } = require('../controllers/productController');
 const { createAuthMiddleware } = require('../middleware/authMiddleware');
 const { requireRole } = require('../middleware/requireRole');
 
-function createProductRouter({ Product, User, jwtSecret }) {
+function createProductRouter({ Product, User, Session, jwtSecret }) {
   const router = express.Router();
   const productController = createProductController({ Product });
-  const authenticate = createAuthMiddleware({ User, jwtSecret });
+  const authenticate = createAuthMiddleware({ User, Session, jwtSecret });
   const pharmacistOnly = [authenticate, requireRole('pharmacist')];
 
   router.get('/', productController.list);

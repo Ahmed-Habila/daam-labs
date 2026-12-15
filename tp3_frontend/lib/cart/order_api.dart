@@ -121,7 +121,7 @@ class ClientOrder {
 
 class OrderApi {
   OrderApi({required this.baseUrl, http.Client? client})
-    : _client = client ?? http.Client();
+    : _client = createApiHttpClient(client);
 
   final String baseUrl;
   final http.Client _client;
