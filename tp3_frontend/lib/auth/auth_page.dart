@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'auth_api.dart';
 import 'session_provider.dart';
+import '../settings/app_localizations.dart';
+import '../settings/settings_page.dart';
 
 class AuthPage extends ConsumerStatefulWidget {
   const AuthPage({super.key});
@@ -60,7 +62,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final strings = AppLocalizations.of(context);
 
     return Scaffold(
       body: SafeArea(
@@ -74,9 +76,26 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        key: const Key('openSettingsButton'),
+                        tooltip: strings.text('settings'),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const SettingsPage(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.settings_outlined),
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     Text(
-                      _isRegistering ? 'Create your account' : 'Welcome back',
+                      strings.text(
+                        _isRegistering ? 'createAccountTitle' : 'welcomeBack',
+                      ),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.headlineMedium
                           ?.copyWith(fontWeight: FontWeight.bold),
@@ -84,8 +103,8 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                     const SizedBox(height: 8),
                     Text(
                       _isRegistering
-                          ? 'Register to browse and order medicines.'
-                          : 'Sign in to continue to your pharmacy.',
+                          ? strings.text('registerSubtitle')
+                          : strings.text('loginSubtitle'),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 32),
@@ -94,13 +113,13 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                         key: const Key('nameField'),
                         controller: _nameController,
                         textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Full name',
+                        decoration: InputDecoration(
+                          labelText: strings.text('fullName'),
                           prefixIcon: Icon(Icons.person_outline),
                         ),
                         validator: (value) =>
                             value == null || value.trim().isEmpty
-                            ? 'Enter your name'
+                            ? strings.text('enterName')
                             : null,
                       ),
                       const SizedBox(height: 16),
@@ -110,14 +129,14 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
+                      decoration: InputDecoration(
+                        labelText: strings.text('email'),
                         prefixIcon: Icon(Icons.email_outlined),
                       ),
                       validator: (value) {
                         final email = value?.trim() ?? '';
                         if (email.isEmpty || !email.contains('@')) {
-                          return 'Enter a valid email address';
+                          return strings.text('validEmail');
                         }
                         return null;
                       },
@@ -131,7 +150,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                           ? const [AutofillHints.newPassword]
                           : const [AutofillHints.password],
                       decoration: InputDecoration(
-                        labelText: 'Password',
+                        labelText: strings.text('password'),
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           onPressed: () => setState(
@@ -146,10 +165,10 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
-                          return 'Enter your password';
+                          return strings.text('enterPassword');
                         }
                         if (_isRegistering && value.length < 8) {
-                          return 'Use at least 8 characters';
+                          return strings.text('passwordLength');
                         }
                         return null;
                       },
@@ -168,7 +187,9 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                                 ),
                               )
                             : Text(
-                                _isRegistering ? 'Create account' : 'Sign in',
+                                strings.text(
+                                  _isRegistering ? 'createAccount' : 'signIn',
+                                ),
                               ),
                       ),
                     ),
@@ -179,9 +200,9 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                               () => _isRegistering = !_isRegistering,
                             ),
                       child: Text(
-                        _isRegistering
-                            ? 'Already have an account? Sign in'
-                            : 'New here? Create an account',
+                        strings.text(
+                          _isRegistering ? 'alreadyHaveAccount' : 'newHere',
+                        ),
                       ),
                     ),
                   ],

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../auth/auth_api.dart';
 import '../auth/session_provider.dart';
+import '../settings/app_localizations.dart';
+import '../settings/settings_page.dart';
 import 'product_api.dart';
 
 class PharmacistDashboard extends ConsumerStatefulWidget {
@@ -65,7 +67,7 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
 
     await _runMutation(
       () => ref.read(productApiProvider).createProduct(user.token, input),
-      'Product added.',
+      'productAdded',
     );
   }
 
@@ -82,24 +84,27 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
       () => ref
           .read(productApiProvider)
           .updateProduct(user.token, product.id, input),
-      'Product updated.',
+      'productUpdated',
     );
   }
 
   Future<void> _deleteProduct(PharmacyProduct product) async {
+    final strings = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete product?'),
-        content: Text('Remove ${product.name} from the product list?'),
+        title: Text(strings.text('deleteProductQuestion')),
+        content: Text(
+          strings.text('removeProductQuestion', {'name': product.name}),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(strings.text('cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(strings.text('delete')),
           ),
         ],
       ),
@@ -110,39 +115,53 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
 
     await _runMutation(() async {
       await ref.read(productApiProvider).deleteProduct(user.token, product.id);
-    }, 'Product deleted.');
+    }, 'productDeleted');
   }
 
   Future<void> _runMutation(
     Future<void> Function() action,
-    String successMessage,
+    String successKey,
   ) async {
     try {
       await action();
       if (!mounted) return;
       final refreshed = await _reloadProducts(showLoading: false);
-      if (mounted && refreshed) _showMessage(successMessage);
+      if (mounted && refreshed) _showMessage(successKey);
     } on ApiException catch (error) {
-      if (mounted) _showMessage(error.message);
+      if (mounted) _showMessage(error.message, localized: false);
     }
   }
 
-  void _showMessage(String message) {
+  void _showMessage(String message, {bool localized = true}) {
+    final displayedMessage = localized
+        ? AppLocalizations.of(context).text(message)
+        : message;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(SnackBar(content: Text(displayedMessage)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
     final user = ref.watch(sessionProvider)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Product management'),
+        title: Text(strings.text('productManagement')),
         actions: [
           IconButton(
-            tooltip: 'Sign out',
+            key: const Key('openSettingsButton'),
+            tooltip: strings.text('settings'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SettingsPage()),
+              );
+            },
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          IconButton(
+            tooltip: strings.text('signOut'),
             onPressed: () => ref.read(sessionProvider.notifier).logout(),
             icon: const Icon(Icons.logout),
           ),
@@ -154,7 +173,7 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Text(
-              'Hello, ${user.name}',
+              strings.text('helloName', {'name': user.name}),
               style: Theme.of(context).textTheme.titleLarge,
             ),
           ),
@@ -164,12 +183,13 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addProduct,
         icon: const Icon(Icons.add),
-        label: const Text('Add product'),
+        label: Text(strings.text('addProduct')),
       ),
     );
   }
 
   Widget _buildProductList() {
+    final strings = AppLocalizations.of(context);
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -184,7 +204,7 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: _loadProducts,
-                child: const Text('Try again'),
+                child: Text(strings.text('tryAgain')),
               ),
             ],
           ),
@@ -207,11 +227,9 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
               ),
             ),
           if (_products.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 56),
-              child: Center(
-                child: Text('No products yet. Add your first product.'),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 56),
+              child: Center(child: Text(strings.text('noProducts'))),
             ),
           ..._products.map(_buildProductCard),
         ],
@@ -220,6 +238,7 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
   }
 
   Widget _buildProductCard(PharmacyProduct product) {
+    final strings = AppLocalizations.of(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -236,12 +255,12 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Edit ${product.name}',
+                  tooltip: strings.text('editName', {'name': product.name}),
                   onPressed: () => _editProduct(product),
                   icon: const Icon(Icons.edit_outlined),
                 ),
                 IconButton(
-                  tooltip: 'Delete ${product.name}',
+                  tooltip: strings.text('deleteName', {'name': product.name}),
                   onPressed: () => _deleteProduct(product),
                   icon: const Icon(Icons.delete_outline),
                 ),
@@ -249,7 +268,7 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
             ),
             Text(
               product.description.isEmpty
-                  ? 'No description'
+                  ? strings.text('noDescription')
                   : product.description,
             ),
             const SizedBox(height: 8),
@@ -257,8 +276,11 @@ class _PharmacistDashboardState extends ConsumerState<PharmacistDashboard> {
               spacing: 16,
               runSpacing: 4,
               children: [
-                Text('Price: \$${product.price.toStringAsFixed(2)}'),
-                Text('Available quantity: ${product.stock}'),
+                Text(
+                  '${strings.text('price')}: '
+                  '\$${product.price.toStringAsFixed(2)}',
+                ),
+                Text('${strings.text('availableQuantity')}: ${product.stock}'),
               ],
             ),
           ],
@@ -324,10 +346,11 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
     final editing = widget.product != null;
 
     return AlertDialog(
-      title: Text(editing ? 'Edit product' : 'Add product'),
+      title: Text(strings.text(editing ? 'editProduct' : 'addProduct')),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -338,9 +361,11 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                 key: const Key('productNameField'),
                 controller: _nameController,
                 autofocus: true,
-                decoration: const InputDecoration(labelText: 'Name'),
+                decoration: InputDecoration(
+                  labelText: strings.text('productName'),
+                ),
                 validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Enter a product name'
+                    ? strings.text('enterProductName')
                     : null,
               ),
               const SizedBox(height: 12),
@@ -348,7 +373,9 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                 key: const Key('productDescriptionField'),
                 controller: _descriptionController,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Description'),
+                decoration: InputDecoration(
+                  labelText: strings.text('productDescription'),
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -357,11 +384,11 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
-                decoration: const InputDecoration(labelText: 'Price'),
+                decoration: InputDecoration(labelText: strings.text('price')),
                 validator: (value) {
                   final price = double.tryParse(value?.trim() ?? '');
                   if (price == null || !price.isFinite || price < 0) {
-                    return 'Enter a valid non-negative price';
+                    return strings.text('validPrice');
                   }
                   return null;
                 },
@@ -371,13 +398,13 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
                 key: const Key('productStockField'),
                 controller: _stockController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Available quantity',
+                decoration: InputDecoration(
+                  labelText: strings.text('availableQuantity'),
                 ),
                 validator: (value) {
                   final stock = int.tryParse(value?.trim() ?? '');
                   if (stock == null || stock < 0) {
-                    return 'Enter a non-negative whole number';
+                    return strings.text('validQuantity');
                   }
                   return null;
                 },
@@ -389,11 +416,11 @@ class _ProductEditorDialogState extends State<ProductEditorDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(strings.text('cancel')),
         ),
         FilledButton(
           onPressed: _save,
-          child: Text(editing ? 'Save changes' : 'Add product'),
+          child: Text(strings.text(editing ? 'saveChanges' : 'addProduct')),
         ),
       ],
     );

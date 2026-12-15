@@ -13,6 +13,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "create:pharmacist": "node scripts/create-pharmacist.js",
+    "migrate:remove-order-status": "node scripts/remove-order-status.js",
     "test": "node --test"
   },
   "dependencies": {

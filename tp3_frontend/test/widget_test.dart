@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tp3_frontend/auth/auth_api.dart';
 import 'package:tp3_frontend/auth/session_provider.dart';
 import 'package:tp3_frontend/cart/cart_provider.dart';
 import 'package:tp3_frontend/cart/order_api.dart';
+import 'package:tp3_frontend/cart/order_history_page.dart';
 import 'package:tp3_frontend/cart/shopping_cart_page.dart';
 import 'package:tp3_frontend/home_page.dart';
 import 'package:tp3_frontend/main.dart';
 import 'package:tp3_frontend/products/pharmacist_dashboard.dart';
 import 'package:tp3_frontend/products/product_api.dart';
+import 'package:tp3_frontend/settings/app_settings.dart';
+import 'package:tp3_frontend/settings/product_search_storage.dart';
 
 class FakeAuthApi extends AuthApi {
   FakeAuthApi() : super(baseUrl: 'http://localhost');
@@ -129,6 +133,25 @@ class FakeOrderApi extends OrderApi {
   List<OrderItemInput> lastOrderItems = const [];
 
   @override
+  Future<List<ClientOrder>> fetchOrders({required String token}) async {
+    return const [
+      ClientOrder(
+        id: 'order-12345678',
+        createdAt: null,
+        items: [
+          ClientOrderItem(
+            productId: 'medicine-1',
+            productName: 'Paracetamol',
+            unitPrice: 3.5,
+            quantity: 2,
+          ),
+        ],
+        totalPrice: 7,
+      ),
+    ];
+  }
+
+  @override
   Future<PlacedOrder> placeOrder({
     required String token,
     required List<OrderItemInput> items,
@@ -138,9 +161,48 @@ class FakeOrderApi extends OrderApi {
   }
 }
 
+class FakeProductSearchStorage implements ProductSearchStorage {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String userId) async => values[userId];
+
+  @override
+  Future<void> write(String userId, String query) async {
+    values[userId] = query;
+  }
+}
+
+Future<SharedPreferences> pumpPharmacyApp(
+  WidgetTester tester, {
+  AuthApi? authApi,
+  ProductApi? productApi,
+  OrderApi? orderApi,
+  FakeProductSearchStorage? searchStorage,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  final preferences = await SharedPreferences.getInstance();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(preferences),
+        authApiProvider.overrideWithValue(authApi ?? FakeAuthApi()),
+        productApiProvider.overrideWithValue(productApi ?? FakeProductApi()),
+        orderApiProvider.overrideWithValue(orderApi ?? FakeOrderApi()),
+        productSearchStorageProvider.overrideWithValue(
+          searchStorage ?? FakeProductSearchStorage(),
+        ),
+      ],
+      child: const PharmacyApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return preferences;
+}
+
 void main() {
   testWidgets('shows validation errors for empty login fields', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: PharmacyApp()));
+    await pumpPharmacyApp(tester);
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
 
@@ -151,15 +213,7 @@ void main() {
   testWidgets('stores authenticated user in Riverpod and shows home', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authApiProvider.overrideWithValue(FakeAuthApi()),
-          productApiProvider.overrideWithValue(FakeProductApi()),
-        ],
-        child: const PharmacyApp(),
-      ),
-    );
+    await pumpPharmacyApp(tester);
 
     await tester.enterText(
       find.byKey(const Key('emailField')),
@@ -188,15 +242,7 @@ void main() {
   testWidgets('registers a client and opens the authenticated screen', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authApiProvider.overrideWithValue(FakeAuthApi()),
-          productApiProvider.overrideWithValue(FakeProductApi()),
-        ],
-        child: const PharmacyApp(),
-      ),
-    );
+    await pumpPharmacyApp(tester);
     await tester.tap(find.text('New here? Create an account'));
     await tester.pumpAndSettle();
 
@@ -217,15 +263,7 @@ void main() {
   });
 
   testWidgets('pharmacist can add, edit, and delete products', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authApiProvider.overrideWithValue(FakePharmacistAuthApi()),
-          productApiProvider.overrideWithValue(FakeProductApi()),
-        ],
-        child: const PharmacyApp(),
-      ),
-    );
+    await pumpPharmacyApp(tester, authApi: FakePharmacistAuthApi());
 
     await tester.enterText(
       find.byKey(const Key('emailField')),
@@ -281,15 +319,8 @@ void main() {
   testWidgets('client can search medicines and view product details', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authApiProvider.overrideWithValue(FakeAuthApi()),
-          productApiProvider.overrideWithValue(FakeProductApi()),
-        ],
-        child: const PharmacyApp(),
-      ),
-    );
+    final searchStorage = FakeProductSearchStorage();
+    await pumpPharmacyApp(tester, searchStorage: searchStorage);
 
     await tester.enterText(
       find.byKey(const Key('emailField')),
@@ -311,6 +342,7 @@ void main() {
       'immune',
     );
     await tester.pumpAndSettle();
+    expect(searchStorage.values['test-user-id'], 'immune');
     expect(find.text('Paracetamol'), findsNothing);
     expect(find.text('Vitamin D'), findsOneWidget);
 
@@ -322,20 +354,38 @@ void main() {
     expect(find.text('4'), findsOneWidget);
   });
 
+  testWidgets('restores a client search from secure storage', (tester) async {
+    final searchStorage = FakeProductSearchStorage()
+      ..values['test-user-id'] = 'immune';
+    await pumpPharmacyApp(tester, searchStorage: searchStorage);
+
+    await tester.enterText(
+      find.byKey(const Key('emailField')),
+      'client@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('passwordField')),
+      'password123',
+    );
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('productSearchField')))
+          .controller
+          ?.text,
+      'immune',
+    );
+    expect(find.text('Paracetamol'), findsNothing);
+    expect(find.text('Vitamin D'), findsOneWidget);
+  });
+
   testWidgets('client can manage cart quantities and place an order', (
     tester,
   ) async {
     final orderApi = FakeOrderApi();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          authApiProvider.overrideWithValue(FakeAuthApi()),
-          productApiProvider.overrideWithValue(FakeProductApi()),
-          orderApiProvider.overrideWithValue(orderApi),
-        ],
-        child: const PharmacyApp(),
-      ),
-    );
+    await pumpPharmacyApp(tester, orderApi: orderApi);
 
     await tester.enterText(
       find.byKey(const Key('emailField')),
@@ -392,5 +442,54 @@ void main() {
       tester.element(find.byType(ShoppingCartPage)),
     );
     expect(container.read(cartProvider), isEmpty);
+  });
+
+  testWidgets('client can view previous and current order details', (
+    tester,
+  ) async {
+    await pumpPharmacyApp(tester);
+
+    await tester.enterText(
+      find.byKey(const Key('emailField')),
+      'client@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('passwordField')),
+      'password123',
+    );
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('openOrderHistoryButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OrderHistoryPage), findsOneWidget);
+    expect(find.text('Order 12345678'), findsOneWidget);
+    expect(find.text('Date unavailable'), findsOneWidget);
+    expect(find.text('Paracetamol'), findsOneWidget);
+    expect(find.text('2 × \$3.50'), findsOneWidget);
+    expect(find.text('Total: \$7.00'), findsOneWidget);
+  });
+
+  testWidgets('saves language and appearance preferences', (tester) async {
+    final preferences = await pumpPharmacyApp(tester);
+
+    await tester.tap(find.byKey(const Key('openSettingsButton')));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('darkModeSwitch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('languageSelector')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('French').last);
+    await tester.pumpAndSettle();
+
+    expect(preferences.getString('app_language'), 'fr');
+    expect(preferences.getBool('app_dark_mode'), isTrue);
+    expect(find.text('Paramètres'), findsOneWidget);
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.locale?.languageCode, 'fr');
+    expect(app.themeMode, ThemeMode.dark);
   });
 }

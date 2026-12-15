@@ -1,14 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'auth/auth_page.dart';
 import 'auth/session_provider.dart';
 import 'cart/cart_provider.dart';
 import 'home_page.dart';
 import 'products/pharmacist_dashboard.dart';
+import 'settings/app_localizations.dart';
+import 'settings/app_settings.dart';
 
-void main() {
-  runApp(const ProviderScope(child: PharmacyApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final preferences = await SharedPreferences.getInstance();
+  runApp(
+    ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(preferences)],
+      child: const PharmacyApp(),
+    ),
+  );
 }
 
 class PharmacyApp extends ConsumerWidget {
@@ -22,6 +33,7 @@ class PharmacyApp extends ConsumerWidget {
       }
     });
     final user = ref.watch(sessionProvider);
+    final settings = ref.watch(appSettingsProvider);
 
     return MaterialApp(
       title: 'Pharmacy',
@@ -35,6 +47,25 @@ class PharmacyApp extends ConsumerWidget {
           border: OutlineInputBorder(),
         ),
       ),
+      darkTheme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF087F8C),
+          brightness: Brightness.dark,
+        ),
+        useMaterial3: true,
+        inputDecorationTheme: const InputDecorationTheme(
+          border: OutlineInputBorder(),
+        ),
+      ),
+      themeMode: settings.isDarkMode ? ThemeMode.dark : ThemeMode.light,
+      locale: Locale(settings.languageCode),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       home: user == null
           ? const AuthPage()
           : user.role == 'pharmacist'

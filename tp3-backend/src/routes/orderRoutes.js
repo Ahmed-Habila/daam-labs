@@ -6,10 +6,12 @@ const { requireRole } = require('../middleware/requireRole');
 function createOrderRouter({ Order, Product, User, jwtSecret }) {
   const router = express.Router();
   const orderController = createOrderController({ Order, Product });
+  const authenticate = createAuthMiddleware({ User, jwtSecret });
 
+  router.get('/', authenticate, requireRole('client'), orderController.history);
   router.post(
     '/',
-    createAuthMiddleware({ User, jwtSecret }),
+    authenticate,
     requireRole('client'),
     orderController.create,
   );

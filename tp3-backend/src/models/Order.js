@@ -31,11 +31,6 @@ const orderSchema = new mongoose.Schema(
     },
     items: { type: [orderItemSchema], required: true },
     totalPrice: { type: Number, required: true, min: 0 },
-    status: {
-      type: String,
-      enum: ['pending', 'confirmed', 'fulfilled', 'cancelled'],
-      default: 'pending',
-    },
   },
   { timestamps: true },
 );

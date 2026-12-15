@@ -7,7 +7,12 @@ Pharmacists can browse, add, edit, and delete products from the product
 management dashboard. Clients can browse and search medicines, then open a
 product to view its description, price, and available quantity. The client
 shopping cart is managed with Riverpod; placing an order saves it to MongoDB
-and updates the corresponding product stock.
+and updates the corresponding product stock. Clients can review current and
+previous orders, including their dates, items, quantities, and totals. The
+settings screen lets users choose English or French and switch between light
+and dark themes; these preferences persist with `shared_preferences`. Client
+medicine-search queries are stored securely per user with
+`flutter_secure_storage`.
 
 ## Run
 

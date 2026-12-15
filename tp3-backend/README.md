@@ -22,6 +22,10 @@ by `MONGODB_URI` (defaults to `mongodb://127.0.0.1:27017/pharmacy`). Mongoose
 models for `User`, `Product`, and `Order` are in `src/models/`. `PORT` and
 `MONGODB_URI` can be overridden in `.env`.
 
+If upgrading a database created before order status was removed, run
+`npm run migrate:remove-order-status` once to unset the old `status` field from
+all existing orders.
+
 ## Endpoints
 
 - `POST /api/auth/register` — accepts `{ "name", "email", "password" }`;
@@ -37,6 +41,9 @@ models for `User`, `Product`, and `Order` are in `src/models/`. `PORT` and
 - `DELETE /api/products/:id` — deletes a product; pharmacist token required.
 - `POST /api/orders` — places a client order and decrements stock. Send
   `{ "items": [{ "productId": "<id>", "quantity": 2 }] }` with a client token.
+- `GET /api/orders` — returns the authenticated client's orders, newest first,
+  including the order date, saved medicine names and prices, quantities, and
+  total.
 - `GET /api/health` — checks API availability.
 
 Passwords are hashed before storage. Public registration always assigns the

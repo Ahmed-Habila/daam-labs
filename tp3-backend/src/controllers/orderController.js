@@ -4,6 +4,13 @@ class StockConflictError extends Error {}
 
 function createOrderController({ Order, Product }) {
   return {
+    history: asyncHandler(async (req, res) => {
+      const orders = await Order.find({ user: req.authUser._id })
+        .sort({ createdAt: -1 })
+        .lean();
+      return res.json({ orders: orders.map(toPublicOrder) });
+    }),
+
     create: asyncHandler(async (req, res) => {
       const items = parseItems(req.body);
       if (items.error) {
@@ -118,6 +125,7 @@ function parseItems(body) {
 function toPublicOrder(order) {
   return {
     id: order._id.toString(),
+    createdAt: order.createdAt?.toISOString() ?? null,
     items: order.items.map((item) => ({
       productId: item.product.toString(),
       productName: item.productName,
@@ -125,7 +133,6 @@ function toPublicOrder(order) {
       quantity: item.quantity,
     })),
     totalPrice: order.totalPrice,
-    status: order.status,
   };
 }
 

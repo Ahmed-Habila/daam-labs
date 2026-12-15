@@ -1,11 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'auth/auth_api.dart';
 import 'auth/session_provider.dart';
 import 'cart/cart_provider.dart';
+import 'cart/order_history_page.dart';
 import 'cart/shopping_cart_page.dart';
 import 'products/product_api.dart';
+import 'settings/app_localizations.dart';
+import 'settings/product_search_storage.dart';
+import 'settings/settings_page.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -20,11 +26,15 @@ class _HomePageState extends ConsumerState<HomePage> {
   bool _isLoading = true;
   String? _loadError;
   String _searchQuery = '';
+  bool _searchEdited = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadProducts());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadProducts();
+      _restoreSearchQuery();
+    });
   }
 
   @override
@@ -55,6 +65,54 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
   }
 
+  Future<void> _restoreSearchQuery() async {
+    final user = ref.read(sessionProvider);
+    if (user == null) return;
+    try {
+      final savedQuery = await ref
+          .read(productSearchStorageProvider)
+          .read(user.id);
+      if (!mounted || _searchEdited || savedQuery == null) return;
+      _searchController.value = TextEditingValue(
+        text: savedQuery,
+        selection: TextSelection.collapsed(offset: savedQuery.length),
+      );
+      setState(() => _searchQuery = savedQuery);
+    } catch (_) {
+      if (mounted) _showSearchStorageError();
+    }
+  }
+
+  Future<void> _saveSearchQuery(String query) async {
+    final user = ref.read(sessionProvider);
+    if (user == null) return;
+    try {
+      await ref.read(productSearchStorageProvider).write(user.id, query);
+    } catch (_) {
+      if (mounted) _showSearchStorageError();
+    }
+  }
+
+  void _showSearchStorageError() {
+    final strings = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(strings.text('searchSaveError'))));
+  }
+
+  void _onSearchChanged(String value) {
+    setState(() {
+      _searchEdited = true;
+      _searchQuery = value;
+    });
+    unawaited(_saveSearchQuery(value));
+  }
+
+  void _openSettings() {
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const SettingsPage()));
+  }
+
   List<PharmacyProduct> get _filteredProducts {
     final query = _searchQuery.trim().toLowerCase();
     if (query.isEmpty) return _products;
@@ -82,28 +140,47 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (mounted) await _loadProducts();
   }
 
+  void _openOrderHistory() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const OrderHistoryPage()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context);
     final user = ref.watch(sessionProvider)!;
     final cart = ref.watch(cartProvider);
     final cartQuantity = cart.fold<int>(0, (sum, line) => sum + line.quantity);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Medicines'),
+        title: Text(strings.text('medicines')),
         actions: [
+          IconButton(
+            key: const Key('openSettingsButton'),
+            tooltip: strings.text('settings'),
+            onPressed: _openSettings,
+            icon: const Icon(Icons.settings_outlined),
+          ),
+          IconButton(
+            key: const Key('openOrderHistoryButton'),
+            tooltip: strings.text('orderHistory'),
+            onPressed: _openOrderHistory,
+            icon: const Icon(Icons.receipt_long_outlined),
+          ),
           Badge(
             isLabelVisible: cartQuantity > 0,
             label: Text('$cartQuantity'),
             child: IconButton(
               key: const Key('openCartButton'),
-              tooltip: 'Shopping cart',
+              tooltip: strings.text('shoppingCart'),
               onPressed: _openCart,
               icon: const Icon(Icons.shopping_cart_outlined),
             ),
           ),
           IconButton(
-            tooltip: 'Sign out',
+            tooltip: strings.text('signOut'),
             onPressed: () => ref.read(sessionProvider.notifier).logout(),
             icon: const Icon(Icons.logout),
           ),
@@ -117,29 +194,32 @@ class _HomePageState extends ConsumerState<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Hello, ${user.name}',
+                  strings.text('helloName', {'name': user.name}),
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  'Signed in as ${user.role} · Account ID: ${user.id}',
+                  strings.text('signedInAs', {
+                    'role': user.role,
+                    'id': user.id,
+                  }),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 16),
                 TextField(
                   key: const Key('productSearchField'),
                   controller: _searchController,
-                  onChanged: (value) => setState(() => _searchQuery = value),
+                  onChanged: _onSearchChanged,
                   decoration: InputDecoration(
-                    labelText: 'Search medicines',
-                    hintText: 'Search by name or description',
+                    labelText: strings.text('searchMedicines'),
+                    hintText: strings.text('searchHint'),
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _searchQuery.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Clear search',
+                            tooltip: strings.text('clearSearch'),
                             onPressed: () {
                               _searchController.clear();
-                              setState(() => _searchQuery = '');
+                              _onSearchChanged('');
                             },
                             icon: const Icon(Icons.clear),
                           ),
@@ -155,6 +235,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Widget _buildProductList() {
+    final strings = AppLocalizations.of(context);
     if (_isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -169,7 +250,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: _loadProducts,
-                child: const Text('Try again'),
+                child: Text(strings.text('tryAgain')),
               ),
             ],
           ),
@@ -198,8 +279,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               child: Center(
                 child: Text(
                   _searchQuery.isEmpty
-                      ? 'No medicines are available right now.'
-                      : 'No medicines match your search.',
+                      ? strings.text('noMedicines')
+                      : strings.text('noSearchResults'),
                 ),
               ),
             ),
@@ -210,6 +291,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Widget _buildProductCard(PharmacyProduct product) {
+    final strings = AppLocalizations.of(context);
     return Card(
       child: InkWell(
         key: Key('product-${product.id}'),
@@ -229,14 +311,17 @@ class _HomePageState extends ConsumerState<HomePage> {
                 spacing: 16,
                 runSpacing: 4,
                 children: [
-                  Text('Price: \$${product.price.toStringAsFixed(2)}'),
-                  Text('Available: ${product.stock}'),
+                  Text(
+                    '${strings.text('price')}: '
+                    '\$${product.price.toStringAsFixed(2)}',
+                  ),
+                  Text(strings.text('available', {'quantity': product.stock})),
                 ],
               ),
               const SizedBox(height: 8),
-              const Align(
+              Align(
                 alignment: Alignment.centerRight,
-                child: Text('View details'),
+                child: Text(strings.text('viewDetails')),
               ),
             ],
           ),
@@ -253,6 +338,7 @@ class ProductDetailsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final strings = AppLocalizations.of(context);
     final cartQuantity = ref
         .watch(cartProvider)
         .where((line) => line.product.id == product.id)
@@ -260,7 +346,7 @@ class ProductDetailsPage extends ConsumerWidget {
     final canAddToCart = cartQuantity < product.stock;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Medicine details')),
+      appBar: AppBar(title: Text(strings.text('medicineDetails'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -276,22 +362,25 @@ class ProductDetailsPage extends ConsumerWidget {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Description',
+                    strings.text('description'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),
                   Text(
                     product.description.isEmpty
-                        ? 'No description available.'
+                        ? strings.text('noDescriptionAvailable')
                         : product.description,
                   ),
                   const SizedBox(height: 20),
-                  Text('Price', style: Theme.of(context).textTheme.titleMedium),
+                  Text(
+                    strings.text('price'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                   const SizedBox(height: 4),
                   Text('\$${product.price.toStringAsFixed(2)}'),
                   const SizedBox(height: 20),
                   Text(
-                    'Available quantity',
+                    strings.text('availableQuantity'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),
@@ -306,8 +395,10 @@ class ProductDetailsPage extends ConsumerWidget {
                               ..showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    '${product.name} added to cart '
-                                    '(quantity ${cartQuantity + 1}).',
+                                    strings.text('addedToCart', {
+                                      'name': product.name,
+                                      'quantity': cartQuantity + 1,
+                                    }),
                                   ),
                                 ),
                               );
@@ -316,10 +407,10 @@ class ProductDetailsPage extends ConsumerWidget {
                     icon: const Icon(Icons.add_shopping_cart),
                     label: Text(
                       product.stock == 0
-                          ? 'Out of stock'
+                          ? strings.text('outOfStock')
                           : canAddToCart
-                          ? 'Add to cart'
-                          : 'Stock limit reached',
+                          ? strings.text('addToCart')
+                          : strings.text('stockLimitReached'),
                     ),
                   ),
                 ],
