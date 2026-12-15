@@ -12,6 +12,7 @@ import 'products/product_api.dart';
 import 'settings/app_localizations.dart';
 import 'settings/product_search_storage.dart';
 import 'settings/settings_page.dart';
+import 'profile/profile_page.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -157,6 +158,26 @@ class _HomePageState extends ConsumerState<HomePage> {
       appBar: AppBar(
         title: Text(strings.text('medicines')),
         actions: [
+          IconButton(
+            key: const Key('openProfileButton'),
+            tooltip: strings.text('profile'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const ProfilePage()),
+              );
+            },
+            icon: user.profileImageUrl == null
+                ? const Icon(Icons.account_circle_outlined)
+                : CircleAvatar(
+                    radius: 12,
+                    backgroundImage: NetworkImage(
+                      ref
+                          .read(authApiProvider)
+                          .profileImageUri(user.profileImageUrl!)
+                          .toString(),
+                    ),
+                  ),
+          ),
           IconButton(
             key: const Key('openSettingsButton'),
             tooltip: strings.text('settings'),

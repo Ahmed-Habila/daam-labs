@@ -2,7 +2,7 @@
 
 Express API used by `../tp3_frontend`. It stores its data in MongoDB using
 Mongoose models and provides registration, login, and authenticated profile
-lookup.
+management.
 
 ## Setup
 
@@ -29,12 +29,19 @@ all existing orders.
 ## Endpoints
 
 - `POST /api/auth/register` — accepts `{ "name", "email", "password" }`;
-  creates a client account and returns `{ "user": { "id", "name", "role" },
-  "token" }`.
+  creates a client account and returns the user profile and authentication
+  token.
 - `POST /api/auth/login` — accepts `{ "email", "password" }` and returns the
-  same user and token shape.
+  same profile and token shape.
 - `GET /api/auth/me` — requires `Authorization: Bearer <token>` and returns the
   current user.
+- `PATCH /api/auth/profile` — updates the authenticated user's name, address,
+  coordinates, and optionally their password.
+- `PUT /api/auth/profile/photo` — accepts a multipart `photo` file (JPEG, PNG,
+  or WebP, up to 5 MB) and updates the authenticated user's profile image.
+  Uploaded files are served from `/uploads/profile-pictures/` and stored in
+  `uploads/profile-pictures/`; keep this directory on persistent storage when
+  deploying the backend.
 - `GET /api/products` — returns the product list for browsing.
 - `POST /api/products` — creates a product; pharmacist token required.
 - `PUT /api/products/:id` — updates a product; pharmacist token required.
@@ -54,3 +61,10 @@ endpoint.
 
 Controllers, routes, and middleware are kept in `src/controllers/`,
 `src/routes/`, and `src/middleware/`. Run the API tests with `npm test`.
+
+## to connect with phone use
+
+```sh
+flutter devices
+flutter run --dart-define=API_BASE_URL=http://192.168.1.*:3000/api
+```

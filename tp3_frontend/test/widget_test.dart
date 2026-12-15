@@ -12,6 +12,7 @@ import 'package:tp3_frontend/home_page.dart';
 import 'package:tp3_frontend/main.dart';
 import 'package:tp3_frontend/products/pharmacist_dashboard.dart';
 import 'package:tp3_frontend/products/product_api.dart';
+import 'package:tp3_frontend/profile/profile_page.dart';
 import 'package:tp3_frontend/settings/app_settings.dart';
 import 'package:tp3_frontend/settings/product_search_storage.dart';
 
@@ -42,6 +43,26 @@ class FakeAuthApi extends AuthApi {
       name: name,
       role: 'client',
       token: 'registration-token',
+    );
+  }
+
+  @override
+  Future<AuthenticatedUser> updateProfile({
+    required String token,
+    required String name,
+    String? password,
+    required String address,
+    required double? latitude,
+    required double? longitude,
+  }) async {
+    return AuthenticatedUser(
+      id: 'test-user-id',
+      name: name,
+      role: 'client',
+      token: token,
+      address: address,
+      latitude: latitude,
+      longitude: longitude,
     );
   }
 }
@@ -491,5 +512,44 @@ void main() {
     final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
     expect(app.locale?.languageCode, 'fr');
     expect(app.themeMode, ThemeMode.dark);
+  });
+
+  testWidgets('client can edit their profile', (tester) async {
+    await pumpPharmacyApp(tester);
+
+    await tester.enterText(
+      find.byKey(const Key('emailField')),
+      'client@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('passwordField')),
+      'password123',
+    );
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('openProfileButton')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfilePage), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('profileNameField')),
+      'Updated Client',
+    );
+    await tester.enterText(
+      find.byKey(const Key('profilePasswordField')),
+      'new-password-123',
+    );
+    await tester.ensureVisible(find.byKey(const Key('saveProfileButton')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('saveProfileButton')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ProfilePage), findsNothing);
+    expect(find.text('Hello, Updated Client'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(HomePage)),
+    );
+    expect(container.read(sessionProvider)?.name, 'Updated Client');
   });
 }

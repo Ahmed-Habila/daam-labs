@@ -103,6 +103,27 @@ class AppLocalizations {
     'orderNumber': 'Order {id}',
     'orderQuantityPrice': '{quantity} × \${price}',
     'searchSaveError': 'Could not securely save your search.',
+    'profile': 'My profile',
+    'changeProfilePhoto': 'Change profile photo',
+    'profileName': 'Name',
+    'newPassword': 'New password (optional)',
+    'newPasswordHint': 'Leave blank to keep your current password',
+    'profileAddress': 'Address',
+    'selectAddressOnMap': 'Select address on map',
+    'saveProfile': 'Save profile',
+    'profileSaved': 'Profile updated.',
+    'profileImageSaved': 'Profile photo updated.',
+    'enterProfileName': 'Enter your name',
+    'profilePasswordLength': 'Password must be at least 8 characters',
+    'searchAddress': 'Search for an address',
+    'searchAddressHint': 'Street, city, or place',
+    'locationNotFound': 'No matching address was found.',
+    'locationSearchError': 'Could not look up that address. Try again.',
+    'mapTapHint': 'Search for a place or tap the map to choose a location.',
+    'useSelectedLocation': 'Use this location',
+    'selectLocationFirst': 'Choose a location on the map first.',
+    'imageTooLarge': 'Choose an image smaller than 5 MB.',
+    'imagePickerError': 'Could not open the image picker.',
   };
 
   static const _french = <String, String>{
@@ -188,6 +209,29 @@ class AppLocalizations {
     'orderQuantityPrice': '{quantity} × \${price}',
     'searchSaveError':
         'Impossible d’enregistrer votre recherche de façon sécurisée.',
+    'profile': 'Mon profil',
+    'changeProfilePhoto': 'Modifier la photo de profil',
+    'profileName': 'Nom',
+    'newPassword': 'Nouveau mot de passe (facultatif)',
+    'newPasswordHint': 'Laissez vide pour conserver le mot de passe actuel',
+    'profileAddress': 'Adresse',
+    'selectAddressOnMap': 'Choisir une adresse sur la carte',
+    'saveProfile': 'Enregistrer le profil',
+    'profileSaved': 'Profil modifié.',
+    'profileImageSaved': 'Photo de profil modifiée.',
+    'enterProfileName': 'Saisissez votre nom',
+    'profilePasswordLength':
+        'Le mot de passe doit contenir au moins 8 caractères',
+    'searchAddress': 'Rechercher une adresse',
+    'searchAddressHint': 'Rue, ville ou lieu',
+    'locationNotFound': 'Aucune adresse correspondante.',
+    'locationSearchError': 'Impossible de rechercher cette adresse. Réessayez.',
+    'mapTapHint':
+        'Recherchez un lieu ou touchez la carte pour choisir un emplacement.',
+    'useSelectedLocation': 'Utiliser cet emplacement',
+    'selectLocationFirst': 'Choisissez d’abord un emplacement sur la carte.',
+    'imageTooLarge': 'Choisissez une image de moins de 5 Mo.',
+    'imagePickerError': 'Impossible d’ouvrir le sélecteur d’images.',
   };
 }
 

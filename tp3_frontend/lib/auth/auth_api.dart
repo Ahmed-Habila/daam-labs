@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 const _apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
@@ -24,12 +25,20 @@ class AuthenticatedUser {
     required this.name,
     required this.role,
     required this.token,
+    this.address,
+    this.latitude,
+    this.longitude,
+    this.profileImageUrl,
   });
 
   final String id;
   final String name;
   final String role;
   final String token;
+  final String? address;
+  final double? latitude;
+  final double? longitude;
+  final String? profileImageUrl;
 
   factory AuthenticatedUser.fromJson(Map<String, dynamic> json, String token) {
     return AuthenticatedUser(
@@ -37,6 +46,10 @@ class AuthenticatedUser {
       name: json['name'] as String,
       role: json['role'] as String,
       token: token,
+      address: json['address'] as String?,
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      profileImageUrl: json['profileImageUrl'] as String?,
     );
   }
 }
@@ -88,6 +101,93 @@ class AuthApi {
     return _authenticate('login', {'email': email, 'password': password});
   }
 
+  Future<AuthenticatedUser> updateProfile({
+    required String token,
+    required String name,
+    String? password,
+    required String address,
+    required double? latitude,
+    required double? longitude,
+  }) async {
+    try {
+      final body = <String, Object?>{
+        'name': name,
+        'address': address,
+        'latitude': latitude,
+        'longitude': longitude,
+      };
+      if (password != null && password.isNotEmpty) body['password'] = password;
+
+      final response = await _client.patch(
+        Uri.parse('$baseUrl/auth/profile'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode(body),
+      );
+      return _parseUserResponse(
+        response,
+        token: token,
+        fallback: 'Profile update failed',
+      );
+    } on ApiException {
+      rethrow;
+    } on http.ClientException {
+      throw const ApiException(
+        'Could not connect to the server. Check your connection and try again.',
+      );
+    }
+  }
+
+  Future<AuthenticatedUser> uploadProfilePicture({
+    required String token,
+    required String filename,
+    required Uint8List bytes,
+  }) async {
+    final extension = filename.split('.').last.toLowerCase();
+    final subtype = switch (extension) {
+      'jpg' || 'jpeg' => 'jpeg',
+      'png' => 'png',
+      'webp' => 'webp',
+      _ => null,
+    };
+    if (subtype == null) {
+      throw const ApiException('Choose a JPEG, PNG, or WebP image.');
+    }
+
+    try {
+      final request =
+          http.MultipartRequest('PUT', Uri.parse('$baseUrl/auth/profile/photo'))
+            ..headers['Authorization'] = 'Bearer $token'
+            ..files.add(
+              http.MultipartFile.fromBytes(
+                'photo',
+                bytes,
+                filename: filename,
+                contentType: MediaType('image', subtype),
+              ),
+            );
+      final streamedResponse = await _client.send(request);
+      final response = await http.Response.fromStream(streamedResponse);
+      return _parseUserResponse(
+        response,
+        token: token,
+        fallback: 'Profile image upload failed',
+      );
+    } on ApiException {
+      rethrow;
+    } on http.ClientException {
+      throw const ApiException(
+        'Could not connect to the server. Check your connection and try again.',
+      );
+    }
+  }
+
+  Uri profileImageUri(String imagePath) {
+    return Uri.parse(baseUrl).resolve(imagePath);
+  }
+
   Future<AuthenticatedUser> _authenticate(
     String endpoint,
     Map<String, String> body,
@@ -98,28 +198,11 @@ class AuthApi {
         headers: const {'Content-Type': 'application/json'},
         body: jsonEncode(body),
       );
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ApiException(
-          apiErrorMessage(response, fallback: 'Authentication failed'),
-        );
-      }
-
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) {
-        throw const ApiException('The server returned an invalid response.');
-      }
-
-      final user = decoded['user'];
-      final token = decoded['token'];
-      if (user is! Map<String, dynamic> || token is! String) {
-        throw const ApiException('The server returned an invalid response.');
-      }
-      if (user['id'] is! String ||
-          user['name'] is! String ||
-          user['role'] is! String) {
-        throw const ApiException('The server returned an invalid response.');
-      }
-      return AuthenticatedUser.fromJson(user, token);
+      return _parseUserResponse(
+        response,
+        fallback: 'Authentication failed',
+        requireToken: true,
+      );
     } on ApiException {
       rethrow;
     } on http.ClientException {
@@ -129,5 +212,41 @@ class AuthApi {
     } on FormatException {
       throw const ApiException('The server returned an invalid response.');
     }
+  }
+
+  AuthenticatedUser _parseUserResponse(
+    http.Response response, {
+    String? token,
+    required String fallback,
+    bool requireToken = false,
+  }) {
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(apiErrorMessage(response, fallback: fallback));
+    }
+
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } on FormatException {
+      throw const ApiException('The server returned an invalid response.');
+    }
+    if (decoded is! Map<String, dynamic>) {
+      throw const ApiException('The server returned an invalid response.');
+    }
+
+    final user = decoded['user'];
+    final responseToken = decoded['token'];
+    final resolvedToken = token ?? responseToken;
+    if (user is! Map<String, dynamic> ||
+        resolvedToken is! String ||
+        requireToken && responseToken is! String) {
+      throw const ApiException('The server returned an invalid response.');
+    }
+    if (user['id'] is! String ||
+        user['name'] is! String ||
+        user['role'] is! String) {
+      throw const ApiException('The server returned an invalid response.');
+    }
+    return AuthenticatedUser.fromJson(user, resolvedToken);
   }
 }

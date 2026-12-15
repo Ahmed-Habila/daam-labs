@@ -1,0 +1,102 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tp3_frontend/auth/auth_api.dart';
+
+void main() {
+  test(
+    'updates the authenticated profile and parses its saved details',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'PATCH');
+        expect(request.url.path, '/api/auth/profile');
+        expect(request.headers['authorization'], 'Bearer test-token');
+        expect(jsonDecode(request.body), {
+          'name': 'Taylor Updated',
+          'address': 'Paris',
+          'latitude': 48.8566,
+          'longitude': 2.3522,
+          'password': 'new-password-123',
+        });
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'user-id',
+              'name': 'Taylor Updated',
+              'role': 'client',
+              'address': 'Paris',
+              'latitude': 48.8566,
+              'longitude': 2.3522,
+              'profileImageUrl': null,
+            },
+          }),
+          200,
+        );
+      });
+      final api = AuthApi(baseUrl: 'http://localhost/api', client: client);
+
+      final user = await api.updateProfile(
+        token: 'test-token',
+        name: 'Taylor Updated',
+        password: 'new-password-123',
+        address: 'Paris',
+        latitude: 48.8566,
+        longitude: 2.3522,
+      );
+
+      expect(user.name, 'Taylor Updated');
+      expect(user.address, 'Paris');
+      expect(user.latitude, 48.8566);
+      expect(user.longitude, 2.3522);
+      expect(user.token, 'test-token');
+      client.close();
+    },
+  );
+
+  test(
+    'uploads a profile image as an authenticated multipart request',
+    () async {
+      final client = MockClient((request) async {
+        expect(request.method, 'PUT');
+        expect(request.url.path, '/api/auth/profile/photo');
+        expect(request.headers['authorization'], 'Bearer test-token');
+        expect(
+          request.headers['content-type'],
+          startsWith('multipart/form-data; boundary='),
+        );
+        final body = latin1.decode(request.bodyBytes);
+        expect(body, contains('name="photo"'));
+        expect(body, contains('filename="avatar.png"'));
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'user-id',
+              'name': 'Taylor',
+              'role': 'client',
+              'address': '',
+              'profileImageUrl': '/uploads/profile-pictures/avatar.png',
+            },
+          }),
+          200,
+        );
+      });
+      final api = AuthApi(baseUrl: 'http://localhost/api', client: client);
+
+      final user = await api.uploadProfilePicture(
+        token: 'test-token',
+        filename: 'avatar.png',
+        bytes: Uint8List.fromList([0x89, 0x50, 0x4e, 0x47]),
+      );
+
+      expect(user.profileImageUrl, '/uploads/profile-pictures/avatar.png');
+      expect(
+        api.profileImageUri(user.profileImageUrl!).toString(),
+        'http://localhost/uploads/profile-pictures/avatar.png',
+      );
+      client.close();
+    },
+  );
+}

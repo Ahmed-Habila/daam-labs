@@ -31,6 +31,10 @@ class SessionController extends Notifier<AuthenticatedUser?> {
     );
   }
 
+  void updateUser(AuthenticatedUser user) {
+    state = user;
+  }
+
   void logout() {
     state = null;
   }
